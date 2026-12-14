@@ -1,13 +1,14 @@
 import logging
 import os
 import uuid
+from contextlib import asynccontextmanager
 from typing import Any, Callable
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from src.admin.cors import CORSPerPathMiddleware
 from src.admin.router import router as admin_router
 from src.cr.router import router as cr_router
 from src.diffs.router import router as diff_router
@@ -25,9 +26,19 @@ from src.openapi.openapi_decorators import (
 )
 from src.resources import seeder
 from src.utils.logger import logger
-from src.utils.scheduler import Scheduler
+from src.utils.scheduler import start_periodic_jobs
 
 logging.basicConfig(format="%(asctime)s:%(levelname)s:%(name)s:%(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    seeder.seed()
+    tasks = start_periodic_jobs()
+    yield
+    for task in tasks:
+        task.cancel()
+
 
 app = FastAPI(
     title=strings.title,
@@ -38,9 +49,10 @@ app = FastAPI(
     contact=strings.contact_info,
     redoc_url="/docs",
     docs_url="/swagger",
+    lifespan=lifespan,
 )
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSPerPathMiddleware)
 
 app.include_router(admin_router)
 app.include_router(cr_router)
@@ -48,8 +60,6 @@ app.include_router(mtr_router)
 app.include_router(ipg_router)
 app.include_router(link_router)
 app.include_router(diff_router)
-
-Scheduler().start()
 
 
 def compose_api_resolver() -> Callable[[], dict[str, Any]]:
@@ -66,11 +76,6 @@ def compose_api_resolver() -> Callable[[], dict[str, Any]]:
 app.openapi = compose_api_resolver()
 
 
-@app.on_event("startup")
-def seed():
-    seeder.seed()
-
-
 @app.exception_handler(RequestValidationError)
 def validation_exception_handler(request, exc):
     return JSONResponse({"detail": str(exc)}, status_code=422)
@@ -79,13 +84,9 @@ def validation_exception_handler(request, exc):
 @app.exception_handler(500)
 def internal_error_handler(request, exc):
     error_id = str(uuid.uuid4())
-    logger.error(f"Error ID {error_id}")
-    try:
-        detail = str(exc)
-    except Exception:
-        detail = "Internal Server Error"
-
-    return JSONResponse({"detail": detail, "error_id": error_id}, status_code=500)
+    # the exception message may contain internal details (SQL, hostnames), so it's only logged
+    logger.error(f"Error ID {error_id}", exc_info=exc)
+    return JSONResponse({"detail": "Internal Server Error", "error_id": error_id}, status_code=500)
 
 
 @app.get("/", include_in_schema=False, status_code=400)
