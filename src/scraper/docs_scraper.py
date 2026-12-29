@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from src.db import SessionLocal
 from src.link import service as links_service
 from src.link.models import PendingRedirect
+from src.scraper.download import is_downloadable
 from src.utils.logger import logger
 from src.utils.notifier import notify_new_doc, notify_scrape_error
 
@@ -127,7 +128,7 @@ def update_pending_links(session: Session, currently_pending: dict, found_links:
     for id, found_link in found_links.items():
         live_link = links_service.get_redirect(session, id)
         pending_link = currently_pending.get(id)
-        if live_link != found_link and pending_link != found_link:
+        if live_link != found_link and pending_link != found_link and is_downloadable(found_link):
             links_service.set_pending_redirect(session, id, found_link)
             notify_new_doc(found_link, id)
 
