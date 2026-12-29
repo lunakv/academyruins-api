@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 
 from src.db import SessionLocal
 from src.link import service as links_service
+from src.scraper.download import is_downloadable
 from src.utils.logger import logger
 from src.utils.notifier import notify_new_cr, notify_scrape_error
 
@@ -42,7 +43,7 @@ def scrape_rules_page():
                 return
 
             current = links_service.get_redirect(session, "cr")
-            if href != current:
+            if href != current and is_downloadable(href):
                 links_service.set_pending_redirect(session, "cr", href)
                 notify_new_cr(href)
 
