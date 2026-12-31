@@ -48,17 +48,18 @@ def edit_pending_link(resource: str, body: Link, db: Session = Depends(get_db)):
 @router.post("/admin/pending-links/{resource}/confirm")
 def confirm_pending_link(resource: str, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     resource = resource.lower()
-    new_link = service.apply_pending_redirect(db, resource)
-    if not new_link:
+    pending = service.apply_pending_redirect(db, resource)
+    if not pending:
         raise HTTPException(400, f"No new {resource} link is pending")
 
+    new_link, creation_day = pending
     db.commit()
     if resource == "cr":
-        background_tasks.add_task(refresh_cr, new_link)
+        background_tasks.add_task(refresh_cr, new_link, creation_day)
     elif resource == "mtr":
-        background_tasks.add_task(refresh_mtr, new_link)
+        background_tasks.add_task(refresh_mtr, new_link, creation_day)
     elif resource == "ipg":
-        background_tasks.add_task(refresh_ipg, new_link)
+        background_tasks.add_task(refresh_ipg, new_link, creation_day)
     return {"new_link": new_link, "type": resource}
 
 

@@ -10,11 +10,11 @@ from src.mtr.models import PendingMtr
 from src.mtr.service import get_current_mtr
 
 
-def refresh_mtr(link: str):
-    dir, file_name = download_doc(link, "mtr")
+def refresh_mtr(link: str, creation_day: date):
+    dir, file_name = download_doc(link, "mtr", creation_day)
     file_path = Path(dir) / file_name
     effective_date, sections = extract(file_path)
-    mtr = PendingMtr(file_name=file_name, creation_day=date.today(), sections=sections, effective_date=effective_date)
+    mtr = PendingMtr(file_name=file_name, creation_day=creation_day, sections=sections, effective_date=effective_date)
     with SessionLocal() as session:
         with session.begin():
             current_mtr = get_current_mtr(session)

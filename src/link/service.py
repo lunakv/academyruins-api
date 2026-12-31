@@ -1,3 +1,5 @@
+from datetime import date
+
 from pydantic import HttpUrl, TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -28,7 +30,8 @@ def get_pending_redirect(db: Session, resource: str) -> str | None:
 
 def set_pending_redirect(db: Session, resource: str, link: str) -> None:
     pending: PendingRedirect | None = db.get(PendingRedirect, resource)
-    if pending:
+    if not pending:
+        db.add(PendingRedirect(resource=resource, link=link, creation_day=date.today()))
+    elif pending.link != link:
         pending.link = link
-    else:
-        db.add(PendingRedirect(resource=resource, link=link))
+        pending.creation_day = date.today()

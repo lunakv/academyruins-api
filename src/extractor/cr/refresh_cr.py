@@ -48,7 +48,7 @@ def get_response_text(response: requests.Response) -> str | None:
     return None
 
 
-def download_cr(uri: str) -> tuple[str, str] | None:
+def download_cr(uri: str, creation_day: datetime.date) -> tuple[str, str] | None:
     response = requests.get(uri)
     if not response.ok:
         msg = f"Couldn't download CR from link (code {response.status_code}). Tried link: {uri}"
@@ -63,7 +63,7 @@ def download_cr(uri: str) -> tuple[str, str] | None:
         return None
 
     # save to file
-    file_name = "cr-" + datetime.date.today().isoformat() + ".txt"
+    file_name = "cr-" + creation_day.isoformat() + ".txt"
     file_path = paths.cr_dir + "/" + file_name
     with open(file_path, "w", encoding="utf-8") as output:
         output.write(text)
@@ -73,14 +73,14 @@ def download_cr(uri: str) -> tuple[str, str] | None:
     return text, file_name
 
 
-def refresh_cr(link):
+def refresh_cr(link: str | None, creation_day: datetime.date):
     with SessionLocal() as session:
         with session.begin():
             if link is None:
                 link = links_service.get_redirect(session, "cr")
 
             current_cr = cr_service.get_latest_cr(session)
-            new_cr = download_cr(link)
+            new_cr = download_cr(link, creation_day)
             if new_cr is None:
                 return
             new_text, file_name = new_cr
@@ -97,20 +97,27 @@ def refresh_cr(link):
                 diff_result.diff,
                 file_name,
                 diff_result.moved,
+                creation_day,
             )
 
 
 def set_pending_cr_and_diff(
-    db: Session, new_rules: dict, new_toc: list, new_diff: list, file_name: str, new_moves: list
+    db: Session,
+    new_rules: dict,
+    new_toc: list,
+    new_diff: list,
+    file_name: str,
+    new_moves: list,
+    creation_day: datetime.date,
 ):
-    new_cr = PendingCr(creation_day=datetime.date.today(), data=new_rules, file_name=file_name, toc=new_toc)
+    new_cr = PendingCr(creation_day=creation_day, data=new_rules, file_name=file_name, toc=new_toc)
     curr_cr_id: Cr = db.execute(select(Cr.id).order_by(Cr.creation_day.desc())).scalars().first()
     new_diff = PendingCrDiff(
-        creation_day=datetime.date.today(), source_id=curr_cr_id, dest=new_cr, changes=new_diff, moves=new_moves
+        creation_day=creation_day, source_id=curr_cr_id, dest=new_cr, changes=new_diff, moves=new_moves
     )
     db.add(new_cr)
     db.add(new_diff)
 
 
 if __name__ == "__main__":
-    refresh_cr(None)
+    refresh_cr(None, datetime.date.today())

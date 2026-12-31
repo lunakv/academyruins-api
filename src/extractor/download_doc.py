@@ -6,10 +6,10 @@ import requests
 from src.resources import static_paths as paths
 
 
-def download_doc(link: str, kind: Literal["mtr", "ipg"]):
+def download_doc(link: str, kind: Literal["mtr", "ipg"], creation_day: date):
 
     directory = paths.docs_dir + "/" + kind
-    filename = kind + "-" + date.today().isoformat() + ".pdf"
+    filename = kind + "-" + creation_day.isoformat() + ".pdf"
     filepath = directory + "/" + filename
 
     r = requests.get(link, stream=True)
