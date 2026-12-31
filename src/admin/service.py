@@ -26,15 +26,17 @@ def set_redirect(db: Session, resource: str, link: str) -> None:
         db.add(Redirect(resource=resource, link=link))
 
 
-def apply_pending_redirect(db: Session, resource: str) -> str | None:
+def apply_pending_redirect(db: Session, resource: str) -> tuple[str, datetime.date] | None:
     pending: PendingRedirect | None = db.get(PendingRedirect, resource)
-    if not pending:
+    if not pending or not pending.link:
         return None
 
-    ret = pending.link
-    set_redirect(db, resource, ret)
+    link = pending.link
+    # Redirects pending before the migration have no recorded discovery date.
+    creation_day = pending.creation_day or datetime.date.today()
+    set_redirect(db, resource, link)
     db.delete(pending)
-    return ret
+    return link, creation_day
 
 
 def apply_pending_cr_and_diff(db: Session, set_code: str, set_name: str, bulletin_url: str | None = None) -> None:
